@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Breaking changes from 0.18
+
+- Node.js 20 or later is required.
+- The Wasm engine can produce different diff image pixels. PNG remains the default format.
+- `--urlPrefix` requires an absolute URL and applies to image directory paths in JSON output. Paths in `reg.json` can omit the leading `./`.
+- Comparison runs require explicit output paths for `-R` and `--junit`. Direct imports from internal package paths are blocked.
+
+See [Upgrading from 0.18](README.md#upgrading-from-018) for migration steps.
+
+### Fixed
+
+- Restore callable CommonJS and default ESM imports of `compare()`. Named exports remain available.
+- Return exit code `0` when `-F` successfully renders a report, even when the stored comparison has failures.
+- Truncate existing reports on macOS when writing shorter output ([#687](https://github.com/reg-viz/reg-cli/pull/687)).
+
 ## @0.19.0-rc3 (7 September, 2026)
 
 - perf(core): use the image-diff-rs count-only path when diff images are not needed

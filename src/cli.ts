@@ -121,6 +121,7 @@ const extendedErrors = !!values.extendedErrors;
 // `./reg.json` is always persisted to disk (in `run()` on the Rust side).
 const diffFormat = typeof values.diffFormat === 'string' ? values.diffFormat : 'png';
 const jsonPath = typeof values.json === 'string' ? values.json : './reg.json';
+const reportPath = fromPath ? values.report || './report.html' : values.report;
 const customDiffMessage =
   typeof values.customDiffMessage === 'string'
     ? values.customDiffMessage
@@ -136,7 +137,7 @@ const pushFlag = (name: string, v: unknown): void => {
   if (v === true) wasmArgv.push(`--${name}`);
   else wasmArgv.push(`--${name}`, String(v));
 };
-pushFlag('report', values.report);
+pushFlag('report', reportPath);
 pushFlag('json', jsonPath);
 pushFlag('junit', values.junit);
 // `-E` is both a CLI exit-code knob (handled in JS below) AND input to the
@@ -158,18 +159,11 @@ const CROSS = '\u2718'; // ✘
 const PLUS = '\u271A'; // ✚
 const MINUS = '\u2212'; // −
 
-// `--from` mode doesn't require a positional actualDir; fall back to just the
-// path when we have no prefix to join.
-const formatPath = (p: string) => (actualDir ? join(actualDir, p) : p);
+const formatPath = (p: string) => join(actualDir, p);
 
 const emitter = run(wasmArgv);
 
 emitter.once('complete', async (data: CompareOutput) => {
-  const failed = data.failedItems ?? [];
-  const passed = data.passedItems ?? [];
-  const added = data.newItems ?? [];
-  const deleted = data.deletedItems ?? [];
-
   // NOTE: reg.json and junit.xml are written by the Rust/Wasm side (see
   // `reg_core::run` + `reg_core::run_from_json`). Doing it there keeps the
   // files inside the WASI sandbox's preopened root and avoids a duplicate
@@ -179,10 +173,10 @@ emitter.once('complete', async (data: CompareOutput) => {
   // the browser's second-pass pixel detector can actually load. We do it in
   // JS (not Rust) because the x-img-diff-js wasm binary lives in node_modules
   // and shouldn't be linked into the Wasm bundle.
-  if (values.additionalDetection === 'client' && typeof values.report === 'string') {
+  if (values.additionalDetection === 'client' && typeof reportPath === 'string') {
     try {
       await writeXimgdiffAssets({
-        reportPath: values.report,
+        reportPath,
         urlPrefix: typeof values.urlPrefix === 'string' ? values.urlPrefix : '',
         distDir: distDir(),
       });
@@ -191,6 +185,13 @@ emitter.once('complete', async (data: CompareOutput) => {
       process.exitCode = 1;
     }
   }
+
+  if (fromPath) return;
+
+  const failed = data.failedItems ?? [];
+  const passed = data.passedItems ?? [];
+  const added = data.newItems ?? [];
+  const deleted = data.deletedItems ?? [];
 
   // Per-file lines (ordering roughly follows classic reg-cli).
   for (const img of passed) process.stdout.write(`${CHECK} pass    ${formatPath(img)}\n`);
@@ -206,11 +207,6 @@ emitter.once('complete', async (data: CompareOutput) => {
   if (passed.length) process.stdout.write(`${CHECK} ${passed.length} file(s) passed.\n`);
 
   if (update) {
-    if (!actualDir || !expectedDir) {
-      process.stderr.write(`reg-cli: --update requires actual/expected dirs (incompatible with --from).\n`);
-      process.exitCode = 1;
-      return;
-    }
     try {
       await updateExpected(actualDir, expectedDir, {
         newItems: added,

@@ -4,13 +4,14 @@
 [![npm](https://img.shields.io/npm/v/reg-cli.svg)](https://www.npmjs.com/package/reg-cli)
 [![npm downloads](https://img.shields.io/npm/dm/reg-cli.svg)](https://www.npmjs.com/package/reg-cli)
 
-> Visual regression testing CLI with HTML reporter — **Wasm-backed**. Drop-in compatible with classic `reg-cli`'s flags, `reg.json` schema, JUnit XML output, and the `compare()` EventEmitter API used by [reg-suit](https://github.com/reg-viz/reg-suit).
+> Wasm-backed visual regression testing CLI with HTML, JSON, and JUnit reports.
 
-The diff engine is now **Rust → WebAssembly (WASI threads)** instead of pure JS, giving 1.1×–2.9× wall-clock speedups (see [Performance](#performance) below) while keeping the user-facing surface bit-for-bit compatible.
+The 0.19 series moves image comparison to Rust compiled to WebAssembly with WASI threads.
 
 ## Table of Contents
 
 - [Installation](#installation)
+- [Upgrading from 0.18](#upgrading-from-018)
 - [Usage](#usage)
 - [Performance](#performance)
 - [Architecture](#architecture)
@@ -29,6 +30,14 @@ The diff engine is now **Rust → WebAssembly (WASI threads)** instead of pure J
 $ npm i -D reg-cli
 ```
 
+## Upgrading from 0.18
+
+- **Node.js 20 or later is required.** Upgrade the Node.js runtime in your local environment and CI.
+- **Diff images can change.** PNG remains the default, but the Wasm engine can produce different pixels. Regenerate any snapshots of the diff images and check your thresholds against representative screenshots before updating your baselines.
+- **Pass an absolute URL to `--urlPrefix`.** Replace relative prefixes such as `assets/` with an absolute base URL ending in `/`, such as `https://example.com/assets/`. The JSON output uses the base URL, while the HTML from a comparison uses paths relative to the HTML file. To use the URLs in the HTML, regenerate it with `-F reg.json -R report.html`. Without a URL prefix, paths in `reg.json` can omit the leading `./`. Resolve them relative to the JSON file.
+- **Pass output paths explicitly.** Use `-R report.html` for a comparison that writes HTML. Use `--junit junit.xml` for JUnit XML. In report-only mode, `-F reg.json` still writes `report.html` by default.
+- **Import from the package root.** Use `require('reg-cli')`, `import compare from 'reg-cli'`, or `import { compare } from 'reg-cli'`. The package exports map blocks private paths such as `reg-cli/dist/index.js`.
+
 ## Usage
 
 ### CLI
@@ -45,16 +54,16 @@ $ reg-cli /path/to/actual-dir /path/to/expected-dir /path/to/diff-dir -R ./repor
   * `--junit` JUnit XML report path.
   * `-I`, `--ignoreChange` If true, error will not be thrown when image change detected.
   * `-E`, `--extendedErrors` If true, also added/deleted images will throw an error.
-  * `-P`, `--urlPrefix` Add prefix to all image src in `reg.json`.
+  * `-P`, `--urlPrefix` Resolve the image directory paths in `reg.json` against an absolute base URL.
   * `-M`, `--matchingThreshold` Matching threshold, ranges from 0 to 1. Smaller values make the comparison more sensitive. 0 by default. Tunes the YIQ pixel-difference threshold inside the diff lib.
   * `-T`, `--thresholdRate` Rate threshold for detecting change. When the difference ratio of the image is larger than the set rate, change is reported. Applied after `matchingThreshold`. 0 by default.
   * `-S`, `--thresholdPixel` Pixel threshold for detecting change. When the difference pixel count is larger than the set value, change is reported. This value takes precedence over `thresholdRate`. Applied after `matchingThreshold`. 0 by default.
   * `-C`, `--concurrency` How many threads run the per-image diff in parallel. Default: 4. The Wasm version uses Rayon inside the WASI thread pool; below 20 images we fall back to single-threaded to avoid spin-up cost (matches classic reg-cli).
   * `-A`, `--enableAntialias` Enable antialias-tolerant comparison. Off by default.
-  * `--diffFormat` Output diff image format: `webp` (default) or `png`. Use `png` for byte-for-byte parity with classic reg-cli's diff images.
+  * `--diffFormat` Output diff image format. Defaults to `png`. Use `webp` to opt in to WebP.
   * `-X`, `--additionalDetection` Enable additional difference detection (highly experimental). Select `none` (default) or `client` for the in-browser second-pass detector.
   * `-F`, `--from` Generate report from an existing `reg.json` instead of running the comparison.
-  * `-D`, `--diffMessage` Custom diff message printed when a comparison fails.
+  * `-D`, `--customDiffMessage` Custom diff message printed when a comparison fails.
 
 ### HTML report
 
@@ -67,7 +76,7 @@ https://reg-viz.github.io/reg-cli/
 
 ### From JSON
 
-If `-F` is set, only the report is rendered — no image comparison runs.
+Use `-F` to render a report from an existing `reg.json`. A successful render exits with status `0`, even if the JSON contains failed comparisons.
 
 ```sh
 $ reg-cli -F ./sample/reg.json -R ./sample/index.html
@@ -112,11 +121,11 @@ emitter.on('complete', (data) => {
 });
 ```
 
-The full option set, event surface, and `CompareOutput` shape match what [`reg-suit`'s `processor.ts`](https://github.com/reg-viz/reg-suit/blob/main/packages/reg-suit-core/src/processor.ts) expects — a regression test in this repo locks that in (`test/library.test.mjs`).
+The package also supports the callable CommonJS form `const compare = require('reg-cli')` used by [reg-suit](https://github.com/reg-viz/reg-suit/blob/a7bf19d1e2b9b4a70dce1a9f7a9bc6d8be3f1199/packages/reg-suit-core/src/processor.ts#L18).
 
 ## Performance
 
-Apples-to-apples vs `reg-cli@0.18.16` (last legacy JS release), `--diffFormat png` on both sides, 5 timed runs after 1 warmup, median wall-clock on macOS (Apple Silicon) / Node v20.19.0:
+Median wall-clock time on macOS with Apple Silicon and Node.js 20.19.0. Both versions used PNG output. Each median comes from five timed runs after one warmup.
 
 | Workload | JS reg-cli@0.18.16 | reg-cli@0.19.0-rc0 | Wasm speedup |
 |---|---:|---:|---:|
@@ -125,8 +134,6 @@ Apples-to-apples vs `reg-cli@0.18.16` (last legacy JS release), `--diffFormat pn
 | 1 × 3840×2160 (4K) | 1.89 s | 0.66 s | **2.86×** |
 
 The gap widens with image size and count: small fixtures are dominated by JS startup, but per-image compute is where the Rust + Rayon path shines. Wasm also has lower run-to-run variance than the JS version (±5% vs ±10% at 4K).
-
-The default `--diffFormat` is **webp**, which is a few % slower than PNG (the encoder is heavier) but produces ~5× smaller diff artefacts. Pass `--diffFormat png` for parity with classic reg-cli.
 
 ## Architecture
 

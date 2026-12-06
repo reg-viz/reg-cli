@@ -10,6 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm, cp, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -72,6 +73,26 @@ const waitForComplete = (emitter) =>
       resolve({ data, startEmitted, compareEvents }),
     );
   });
+
+test('package entry points support 0.18 imports as well as named exports', async () => {
+  const cjs = createRequire(import.meta.url)('reg-cli');
+  const esm = await import('reg-cli');
+  assert.equal(typeof cjs, 'function');
+  assert.equal(cjs, cjs.compare);
+  assert.equal(typeof esm.default, 'function');
+  assert.equal(esm.default, esm.compare);
+
+  for (const compare of [cjs, esm.default]) {
+    const d = await scratch();
+    const { data } = await waitForComplete(compare({
+      actualDir: `${SAMPLE_REL}/actual`,
+      expectedDir: `${SAMPLE_REL}/expected`,
+      diffDir: `${d.rel}/diff`,
+      json: `${d.rel}/reg.json`,
+    }));
+    assert.deepEqual(data.failedItems, ['sample0.png']);
+  }
+});
 
 // ---------------------------------------------------------------------------
 // EventEmitter surface

@@ -9,6 +9,7 @@ export default defineConfig({
     './src/host-fs.ts',
   ],
   format: ['esm', 'cjs'],
+  outputOptions: (options, format) => format === 'cjs' ? { ...options, exports: 'named' } : options,
   dts: true,
   outDir: 'dist',
   deps: {
