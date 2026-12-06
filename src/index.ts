@@ -315,6 +315,8 @@ export const compare = (input: CompareInput): EventEmitter => {
   return outer;
 };
 
+export default compare;
+
 export async function writeRegJson(path: string, data: CompareOutput): Promise<void> {
   const { writeFile, mkdir } = await import('node:fs/promises');
   const { dirname } = await import('node:path');

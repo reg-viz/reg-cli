@@ -20,7 +20,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm, cp, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, cp, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -407,6 +407,7 @@ test('-F regenerates HTML + junit from an existing reg.json without diffing', as
     '-I',
   ]);
   const jsonBefore = await readFile(join(REPO, jsonRel), 'utf8');
+  assert.deepEqual(JSON.parse(jsonBefore).failedItems, ['sample0.png']);
 
   // Step 2: wipe diff dir, run -F mode. It must NOT re-create any diff image.
   await rm(join(REPO, d.rel, 'diff'), { recursive: true, force: true });
@@ -419,16 +420,30 @@ test('-F regenerates HTML + junit from an existing reg.json without diffing', as
     reportRel,
     '--junit',
     junitRel,
-    '-I',
   ]);
 
   assert.equal(code, 0);
   assert.ok((await stat(join(REPO, reportRel))).size > 1000);
-  assert.ok((await stat(join(REPO, junitRel))).size > 0);
+  assert.match(await readFile(join(REPO, junitRel), 'utf8'), /failures="1"/);
   // -F shouldn't mutate the source reg.json…
   assert.equal(await readFile(join(REPO, jsonRel), 'utf8'), jsonBefore);
   // …and shouldn't have re-created diff/.
   await assert.rejects(() => stat(join(REPO, d.rel, 'diff')));
+
+  const implicitReport = await runCli(['-F', 'reg.json', '-X', 'client'], { cwd: d.abs });
+  assert.equal(implicitReport.code, 0, implicitReport.stderr);
+  const html = await readFile(join(d.abs, 'report.html'), 'utf8');
+  assert.match(html, /ximgdiffConfig[^}]*enabled["\\]+:true/);
+  assert.ok((await stat(join(d.abs, 'worker.js'))).size > 0);
+  assert.ok((await stat(join(d.abs, 'detector.wasm'))).size > 0);
+});
+
+test('-F returns a nonzero exit code for an invalid JSON report', async () => {
+  const d = await scratch();
+  await writeFile(join(d.abs, 'reg.json'), '{');
+  const { code } = await runCli(['-F', 'reg.json'], { cwd: d.abs });
+  assert.equal(code, 1);
+  await assert.rejects(() => stat(join(d.abs, 'report.html')), { code: 'ENOENT' });
 });
 
 // ---------------------------------------------------------------------------

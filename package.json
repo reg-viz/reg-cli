@@ -1,7 +1,7 @@
 {
   "name": "reg-cli",
-  "version": "0.19.0-rc3",
-  "description": "Visual regression testing CLI, Wasm-backed. Drop-in compatible with classic reg-cli's CLI flags, reg.json/junit schema, and `compare()` EventEmitter API (verified against reg-suit's processor.ts).",
+  "version": "0.19.0-rc4",
+  "description": "Wasm-backed visual regression testing CLI with HTML reports and a Node.js API.",
   "type": "module",
   "exports": {
     ".": {
@@ -10,19 +10,22 @@
         "default": "./dist/index.mjs"
       },
       "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
+        "types": "./index.d.cts",
+        "default": "./index.cjs"
       }
     }
   },
   "engines": {
     "node": ">=20"
   },
-  "main": "./dist/index.cjs",
+  "main": "./index.cjs",
   "module": "./dist/index.mjs",
-  "types": "./dist/index.d.cts",
+  "types": "./index.d.cts",
   "files": [
-    "dist"
+    "dist",
+    "index.cjs",
+    "index.d.cts",
+    "CHANGELOG.md"
   ],
   "bin": {
     "reg-cli": "./dist/cli.mjs"
