@@ -65,6 +65,19 @@ $ reg-cli /path/to/actual-dir /path/to/expected-dir /path/to/diff-dir -R ./repor
   * `-F`, `--from` Generate report from an existing `reg.json` instead of running the comparison.
   * `-D`, `--customDiffMessage` Custom diff message printed when a comparison fails.
 
+#### Large screenshots
+
+WebP diff images are limited to 16,383 pixels per side. If you opt in to
+`--diffFormat webp` and a changed screenshot exceeds that limit, reg-cli
+cannot write the diff image. Use PNG for tall or wide screenshots:
+
+```sh
+reg-cli actual expected diff --diffFormat png -R report.html
+```
+
+PNG is the default on the main branch. Pass it explicitly with releases
+that default to WebP.
+
 ### HTML report
 
 If `-R` is set, an HTML report is written to the specified path.
