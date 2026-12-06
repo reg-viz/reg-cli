@@ -1,6 +1,6 @@
 {
   "name": "reg-cli",
-  "version": "0.19.0-rc3",
+  "version": "0.19.0-rc4",
   "description": "Wasm-backed visual regression testing CLI with HTML reports and a Node.js API.",
   "type": "module",
   "exports": {
