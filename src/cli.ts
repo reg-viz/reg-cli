@@ -50,7 +50,7 @@ const HELP = `
     -A, --enableAntialias     Count anti-aliased pixels as different.
     -D, --customDiffMessage   Trailing message printed on diff.
         --junit               Path to write a JUnit XML test report.
-        --diffFormat          webp (default) | png
+        --diffFormat          png (default) | webp
 `;
 
 if (process.argv.includes('-h') || process.argv.includes('--help')) {
