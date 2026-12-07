@@ -13,6 +13,7 @@ import { mkdir, readFile, rm, cp, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
@@ -128,6 +129,33 @@ test('compare() emits compare events LIVE, before complete', async () => {
   // And we should have one event per classified image in the fixture.
   const kinds = received.map((e) => e.type).sort();
   assert.deepEqual(kinds, ['fail', 'pass']);
+});
+
+test('compare() delivers a classification even if its worker message is late', async (t) => {
+  const deferred = [];
+  const originalOn = Worker.prototype.on;
+  t.mock.method(Worker.prototype, 'on', function (event, listener) {
+    if (event !== 'message') return originalOn.call(this, event, listener);
+    return originalOn.call(this, event, function (message) {
+      if (message.cmd === 'compare-event' && message.event.type === 'pass') {
+        deferred.push(() => listener.call(this, message));
+        return;
+      }
+      listener.call(this, message);
+    });
+  });
+
+  const d = await scratch();
+  const { compareEvents } = await waitForComplete(lib.compare({
+    actualDir: `${SAMPLE_REL}/actual`,
+    expectedDir: `${SAMPLE_REL}/expected`,
+    diffDir: `${d.rel}/diff`,
+    json: `${d.rel}/reg.json`,
+  }));
+
+  assert.deepEqual(compareEvents.map((event) => event.type).sort(), ['fail', 'pass']);
+  for (const deliver of deferred) deliver();
+  assert.equal(compareEvents.length, 2);
 });
 
 test('compare() fires start → compare(x N) → complete in order', async () => {

@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { isCJS, resolveExtention } from './utils';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'url';
+import type { CompareEvent } from './progress';
 import {
   initTracing,
   shutdownTracing,
@@ -62,6 +63,14 @@ const runInternal = async (argv: string[], emitter: EventEmitter): Promise<void>
   let nextTid = 1;
   const workers = [worker];
   const threadWorkerSpans: WorkerSpan[] = [];
+  const reportedComparisons = new Set<string>();
+  let finishing = false;
+  const emitCompare = (event: CompareEvent) => {
+    const key = `${event.type}:${event.path}`;
+    if (reportedComparisons.has(key)) return;
+    reportedComparisons.add(key);
+    emitter.emit('compare', event);
+  };
 
   // Common handlers shared by the entry worker and rayon thread workers.
   // 'compare-event' / 'thread-spawn' / 'loaded' / 'worker-spans' all flow
@@ -70,7 +79,7 @@ const runInternal = async (argv: string[], emitter: EventEmitter): Promise<void>
     w.on('message', (msg) => {
       switch (msg.cmd) {
         case 'compare-event':
-          if (msg.event) emitter.emit('compare', msg.event);
+          if (msg.event && !finishing) emitCompare(msg.event);
           return;
         case 'thread-spawn':
           spawn(msg.startArg, msg.threadId, msg.memory, msg.wasmModule);
@@ -119,8 +128,23 @@ const runInternal = async (argv: string[], emitter: EventEmitter): Promise<void>
   // Only the entry worker emits 'complete' (with the report payload + its
   // own worker spans + Rust trace data piggy-backed).
   worker.on('message', async (msg) => {
-    if (msg.cmd !== 'complete') return;
+    if (msg.cmd !== 'complete' || finishing) return;
+    finishing = true;
     const { data, traceData, workerSpans } = msg;
+    // The entry worker's completion can arrive ahead of progress messages
+    // sent on other workers' ports. Fill gaps from the final report.
+    if (!argv.includes('--from')) {
+      const result: CompareOutput = data;
+      const groups: [CompareEvent['type'], string[]][] = [
+        ['pass', result.passedItems],
+        ['fail', result.failedItems],
+        ['new', result.newItems],
+        ['delete', result.deletedItems],
+      ];
+      for (const [type, paths] of groups) {
+        for (const path of paths) emitCompare({ type, path });
+      }
+    }
     const t_post_complete = Date.now();
 
     if (isTracingEnabled()) {
