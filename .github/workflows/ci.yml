@@ -119,7 +119,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && runner.os != 'macOS'
         with:
-          name: sakimori-report-${{ matrix.os }}
+          # Keep the artifact name used by the default-branch workflow_run consumer.
+          name: sakimori-report-${{ runner.os == 'Linux' && 'ubuntu-latest' || matrix.os }}
           path: |
             sakimori-report.html
             sakimori.log.json
