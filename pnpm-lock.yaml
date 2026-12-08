@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@tybys/wasm-util':
-        specifier: ^0.10.2
-        version: 0.10.3
+        specifier: ^0.11.0
+        version: 0.11.0
       x-img-diff-js:
         specifier: ^0.3.5
         version: 0.3.5
@@ -360,6 +360,9 @@ packages:
 
   '@tybys/wasm-util@0.10.3':
     resolution: {integrity: sha512-F3fo1MYrRJYL3zER0OUOmkutjr1Vp23m7OsSgp7nq4SP6OqX6C/56XFIPAl5bt3zaBRjmW7SGz3u/6LwFpYcOg==}
+
+  '@tybys/wasm-util@0.11.0':
+    resolution: {integrity: sha512-oZBODGcCWOTG/dwGvFD4g64CORqLPRFHqVNvBDUo6dtA5mXvdEdj58FxHhgxlGBuuRXmcYoL1qTlx0+HyVS+2w==}
 
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
@@ -793,6 +796,9 @@ snapshots:
   '@tybys/wasm-util@0.10.3':
     dependencies:
       tslib: 2.8.1
+    optional: true
+
+  '@tybys/wasm-util@0.11.0': {}
 
   '@types/estree@1.0.9': {}
 
@@ -944,7 +950,8 @@ snapshots:
       - oxc-resolver
       - vue-tsc
 
-  tslib@2.8.1: {}
+  tslib@2.8.1:
+    optional: true
 
   typescript@5.6.2:
     optional: true
