@@ -520,6 +520,75 @@ test('compare() does NOT fire `error` when a single image fails to decode', asyn
   );
 });
 
+test('compare({ from, report }) renders HTML without positional directories', async () => {
+  const d = await scratch();
+  const jsonRel = `${d.rel}/reg.json`;
+  await waitForComplete(lib.compare({
+    actualDir: `${SAMPLE_REL}/actual`,
+    expectedDir: `${SAMPLE_REL}/expected`,
+    diffDir: `${d.rel}/diff`,
+    json: jsonRel,
+  }));
+
+  const reportRel = `${d.rel}/from-report.html`;
+  const { data, startEmitted, compareEvents } = await waitForComplete(lib.compare({
+    from: jsonRel,
+    report: reportRel,
+    additionalDetection: 'client',
+  }));
+
+  assert.equal(startEmitted, true);
+  assert.deepEqual(compareEvents, []);
+  assert.deepEqual(data.failedItems, ['sample0.png']);
+  assert.deepEqual(data.passedItems, ['sample1.png']);
+  const html = await readFile(join(REPO, reportRel), 'utf8');
+  assert.ok(html.includes('sample0.png'));
+  await stat(join(REPO, d.rel, 'worker.js'));
+  await stat(join(REPO, d.rel, 'detector.wasm'));
+});
+
+test('compare({ from }) writes client detection assets next to default ./report.html', async () => {
+  const d = await scratch();
+  const jsonRel = `${d.rel}/reg.json`;
+  await waitForComplete(lib.compare({
+    actualDir: `${SAMPLE_REL}/actual`,
+    expectedDir: `${SAMPLE_REL}/expected`,
+    diffDir: `${d.rel}/diff`,
+    json: jsonRel,
+  }));
+
+  const defaultOutputs = ['report.html', 'worker.js', 'detector.wasm'].map((f) => join(REPO, f));
+  try {
+    const { data, compareEvents } = await waitForComplete(lib.compare({
+      from: jsonRel,
+      additionalDetection: 'client',
+    }));
+    assert.deepEqual(compareEvents, []);
+    assert.deepEqual(data.failedItems, ['sample0.png']);
+    for (const file of defaultOutputs) {
+      await stat(file);
+    }
+  } finally {
+    for (const file of defaultOutputs) {
+      await rm(file, { force: true });
+    }
+  }
+});
+
+test('compare({ diffFormat: "webp" }) writes WebP diff images', async () => {
+  const d = await scratch();
+  const { data } = await waitForComplete(lib.compare({
+    actualDir: `${SAMPLE_REL}/actual`,
+    expectedDir: `${SAMPLE_REL}/expected`,
+    diffDir: `${d.rel}/diff`,
+    json: `${d.rel}/reg.json`,
+    diffFormat: 'webp',
+  }));
+
+  assert.deepEqual(data.diffItems, ['sample0.webp']);
+  await stat(join(REPO, d.rel, 'diff', 'sample0.webp'));
+});
+
 // reg-suit's `processor.ts` does `require.resolve('reg-cli')` to locate this
 // package, and its CLI is invoked as `reg-cli`. Lock the published name and
 // bin so a future rename can't silently break the drop-in story.
