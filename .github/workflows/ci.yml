@@ -73,7 +73,7 @@ jobs:
           # cargo is found first.
           export PATH="$HOME/.cargo/bin:$PATH"
           corepack enable
-          sh ./scripts/build-ui.sh v0.5.0
+          sh ./scripts/build-ui.sh v0.6.0
           cargo test -p reg_core --lib
           pnpm install --frozen-lockfile
           pnpm build
@@ -102,7 +102,7 @@ jobs:
             --mode   audit `
             --log    sakimori.log.json `
             --html   sakimori-report.html `
-            -- bash -euxo pipefail -c "corepack enable && sh ./scripts/build-ui.sh v0.5.0 && pnpm install --frozen-lockfile && pnpm build && pnpm test"
+            -- bash -euxo pipefail -c "corepack enable && sh ./scripts/build-ui.sh v0.6.0 && pnpm install --frozen-lockfile && pnpm build && pnpm test"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Flush the Linux daemon so upload-artifact + the comment

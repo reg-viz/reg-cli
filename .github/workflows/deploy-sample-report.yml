@@ -25,7 +25,7 @@ jobs:
       - name: enable corepack (yarn for report-ui build)
         run: corepack enable
       - name: build report-ui (report.js + style.css)
-        run: sh ./scripts/build-ui.sh v0.5.0
+        run: sh ./scripts/build-ui.sh v0.6.0
       - name: install
         run: pnpm install --frozen-lockfile
       - name: build (dist + bundle reg.wasm)
