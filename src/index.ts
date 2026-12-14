@@ -174,10 +174,7 @@ const runInternal = async (argv: string[], emitter: EventEmitter): Promise<void>
   });
 };
 
-export type CompareInput = {
-  actualDir: string,
-  expectedDir: string,
-  diffDir: string,
+type CompareBaseInput = {
   report?: string,
   junitReport?: string,
   json?: string,
@@ -186,6 +183,7 @@ export type CompareInput = {
   /** "none" (default) | "client" — enable the report's browser-side
    *  second-pass detector (classic `-X/--additionalDetection`). */
   additionalDetection?: 'none' | 'client',
+  diffFormat?: 'png' | 'webp',
   update?: boolean,
   extendedErrors?: boolean,
   /** Classic reg-cli's `-I/--ignoreChange` — governs the CLI's exit code
@@ -206,6 +204,19 @@ export type CompareInput = {
    *  `processor.ts:114`. */
   enableCliAdditionalDetection?: boolean,
 };
+
+export type CompareInput =
+  | (CompareBaseInput & {
+      actualDir: string,
+      expectedDir: string,
+      diffDir: string,
+    })
+  | (CompareBaseInput & {
+      from: string,
+      actualDir?: string,
+      expectedDir?: string,
+      diffDir?: string,
+    });
 
 export type CompareOutput = {
   failedItems: string[],
@@ -252,17 +263,22 @@ const KEY_REMAP: Record<string, string> = {
 
 export const compare = (input: CompareInput): EventEmitter => {
   const { actualDir, expectedDir, diffDir, threshold, update, ...rest } = input;
+  const fromPath = typeof rest.from === 'string' && rest.from.length > 0 ? rest.from : undefined;
+  if (fromPath && !rest.report) {
+    rest.report = './report.html';
+  }
+  const reportPath = rest.report;
 
   // Default `diffFormat` to png so the JSON/HTML report refers to `*.png`
   // files — matching classic reg-cli's output and letting downstream
   // tooling (reg-notify-* / reg-suit) keep working.
-  if ((rest as Record<string, unknown>).diffFormat == null) {
-    (rest as Record<string, unknown>).diffFormat = 'png';
+  if (rest.diffFormat == null) {
+    rest.diffFormat = 'png';
   }
 
   // Default `json` to './reg.json' so callers that don't care still get
   // the persisted report.
-  if (rest.json == null) {
+  if (!fromPath && rest.json == null) {
     rest.json = './reg.json';
   }
 
@@ -281,14 +297,15 @@ export const compare = (input: CompareInput): EventEmitter => {
 
   // Strip CLI-only entries before forwarding.
   for (const k of CLI_ONLY_KEYS) {
-    delete (rest as Record<string, unknown>)[k];
+    delete restAny[k];
   }
 
+  const positional = [actualDir, expectedDir, diffDir].filter(
+    (d): d is string => typeof d === 'string' && d.length > 0,
+  );
   const args = [
     '--',
-    actualDir,
-    expectedDir,
-    diffDir,
+    ...positional,
     ...Object.entries(rest).flatMap(([k, v]) => {
       if (v == null || v === '') return [];
       const flag = KEY_REMAP[k] ?? k;
@@ -307,13 +324,13 @@ export const compare = (input: CompareInput): EventEmitter => {
   inner.on('error', (e) => outer.emit('error', e));
   inner.on('complete', async (data: CompareOutput) => {
     try {
-      if (restAny.additionalDetection === 'client' && typeof input.report === 'string') {
+      if (restAny.additionalDetection === 'client' && typeof reportPath === 'string') {
         // Lazy-load so the ximgdiff helper (pulls in x-img-diff-js + fs
         // reads of the worker_pre.js/report-worker.js shared assets) isn't
         // in `compare()`'s hot path for users who never enable `-X client`.
         const { writeXimgdiffAssets } = await import('./ximgdiff');
         await writeXimgdiffAssets({
-          reportPath: input.report,
+          reportPath,
           urlPrefix: typeof input.urlPrefix === 'string' ? input.urlPrefix : '',
           // `dir()` returns the published `dist/` directory regardless of
           // which chunk unbuild places this call into, because `dir()` is
@@ -321,7 +338,7 @@ export const compare = (input: CompareInput): EventEmitter => {
           distDir: dir(),
         });
       }
-      if (update) {
+      if (update && actualDir && expectedDir) {
         await updateExpected(actualDir, expectedDir, {
           newItems: data.newItems ?? [],
           failedItems: data.failedItems ?? [],
