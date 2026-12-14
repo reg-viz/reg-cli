@@ -525,7 +525,7 @@ pub fn run(
             actual_dir,
             expected_dir,
             diff_dir,
-            from_json: false,
+            source_json: None,
             url_prefix: options.url_prefix,
             diff_image_extention: options
                 .diff_image_format
@@ -613,10 +613,6 @@ pub fn run_from_json(
         .unwrap_or_else(|| Path::new(DEFAULT_REPORT_PATH));
     let out_json_path = options.json.unwrap_or_else(|| Path::new(DEFAULT_JSON_PATH));
 
-    // Rebuild ReportInput fields from the parsed JsonReport. Note: the JSON's
-    // actualDir / expectedDir / diffDir are already strings the template
-    // expects, so `from_json: true` makes the template use them verbatim
-    // rather than re-resolving via `resolve_dir`.
     let report = {
         let _s = info_span!("create_reports_from_json").entered();
         create_reports(report::ReportInput {
@@ -633,7 +629,7 @@ pub fn run_from_json(
             actual_dir: Path::new(&json.actual_dir),
             expected_dir: Path::new(&json.expected_dir),
             diff_dir: Path::new(&json.diff_dir),
-            from_json: true,
+            source_json: Some(json_path.as_ref()),
             url_prefix: options.url_prefix,
             diff_image_extention: options
                 .diff_image_format

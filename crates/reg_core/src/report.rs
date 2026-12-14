@@ -37,7 +37,7 @@ pub(crate) struct ReportInput<'a> {
     // extendedErrors: boolean,
     pub(crate) url_prefix: Option<url::Url>,
     pub(crate) enable_client_additional_detection: bool,
-    pub(crate) from_json: bool,
+    pub(crate) source_json: Option<&'a Path>,
     pub(crate) diff_image_extention: &'static str,
 }
 
@@ -145,6 +145,27 @@ pub fn create_dir_for_json_report<'a>(
     }
 }
 
+// A saved report stores image paths relative to the source JSON. Resolve
+// them without touching the filesystem, since the images may be hosted elsewhere.
+fn html_dir(report: &Path, source_json: Option<&Path>, dir: &Path) -> PathBuf {
+    let Some(source) = source_json else {
+        return resolve_dir(report, dir);
+    };
+    if dir.has_root() || url::Url::parse(&dir.to_string_lossy()).is_ok() {
+        return dir.to_owned();
+    }
+
+    // pathdiff counts a leading "." as a component when only one path has it.
+    let report = report.strip_prefix(".").unwrap_or(report);
+    let source = source.strip_prefix(".").unwrap_or(source);
+    let base = resolve_dir(report, &crate::dir::dirname(source));
+    let path = base.join(dir);
+    if path.as_os_str().is_empty() {
+        return PathBuf::from(".");
+    }
+    path
+}
+
 pub fn create_reports(input: ReportInput) -> Reports {
     // The JSON-only path is the common CLI/library case. Move the sets into
     // the result instead of cloning every PathBuf merely to drop the originals
@@ -224,21 +245,9 @@ pub fn create_reports(input: ReportInput) -> Reports {
             passed_items: input.passed.into_iter().map(ReportItem::from).collect(),
             has_failed: !input.failed.is_empty(),
             failed_items: input.failed.into_iter().map(ReportItem::from).collect(),
-            actual_dir: if input.from_json {
-                input.actual_dir.into()
-            } else {
-                resolve_dir(report, input.actual_dir).into()
-            },
-            expected_dir: if input.from_json {
-                input.expected_dir.into()
-            } else {
-                resolve_dir(report, input.expected_dir).into()
-            },
-            diff_dir: if input.from_json {
-                input.diff_dir.into()
-            } else {
-                resolve_dir(report, input.diff_dir).into()
-            },
+            actual_dir: html_dir(report, input.source_json, input.actual_dir),
+            expected_dir: html_dir(report, input.source_json, input.expected_dir),
+            diff_dir: html_dir(report, input.source_json, input.diff_dir),
             diff_image_extention: input.diff_image_extention,
             ximgdiff_config: XimgdiffConfig {
                 enabled: input.enable_client_additional_detection,
@@ -431,6 +440,27 @@ mod tests {
     }
 
     #[test]
+    fn from_json_resolves_image_dirs_relative_to_the_html() {
+        let source = Some(Path::new("artifacts/reg.json"));
+        let report = Path::new("public/report.html");
+        assert_eq!(
+            html_dir(report, source, Path::new("diff")),
+            Path::new("../artifacts/diff")
+        );
+        for dir in [
+            "/images",
+            "https://example.org/images",
+            "//cdn.example.org/images",
+        ] {
+            assert_eq!(html_dir(report, source, Path::new(dir)), Path::new(dir));
+        }
+        assert_eq!(
+            html_dir(Path::new("./artifacts/report.html"), source, Path::new("diff")),
+            Path::new("diff")
+        );
+    }
+
+    #[test]
     fn html_report_uses_source_extension_for_failed_items() {
         let failed = BTreeSet::from([PathBuf::from("foo.webp")]);
         let differences = BTreeSet::from([PathBuf::from("foo.png")]);
@@ -456,7 +486,7 @@ mod tests {
             render_html: true,
             url_prefix: None,
             enable_client_additional_detection: false,
-            from_json: false,
+            source_json: None,
             diff_image_extention: "png",
         });
 
