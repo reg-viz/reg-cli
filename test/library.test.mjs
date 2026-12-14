@@ -520,6 +520,32 @@ test('compare() does NOT fire `error` when a single image fails to decode', asyn
   );
 });
 
+test('parallel comparisons return the same results as a single worker', async () => {
+  const d = await scratch();
+  const images = join(d.abs, 'images');
+  await mkdir(images);
+  const names = Array.from({ length: 20 }, (_, i) => `image-${i}.png`).sort();
+  for (const name of names) {
+    await cp(join(REPO, SAMPLE_REL, 'actual/sample0.png'), join(images, name));
+  }
+
+  const compare = async (concurrency) => {
+    const { data } = await waitForComplete(lib.compare({
+      actualDir: `${d.rel}/images`,
+      expectedDir: `${d.rel}/images`,
+      diffDir: `${d.rel}/diff`,
+      json: `${d.rel}/reg.json`,
+      concurrency,
+    }));
+    return data;
+  };
+  const serial = await compare(1);
+  assert.deepEqual(serial.passedItems, names);
+  for (const concurrency of [2, 4]) {
+    assert.deepEqual(await compare(concurrency), serial);
+  }
+});
+
 test('compare({ from, report }) renders HTML without positional directories', async () => {
   const d = await scratch();
   const jsonRel = `${d.rel}/reg.json`;
