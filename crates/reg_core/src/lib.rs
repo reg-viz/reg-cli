@@ -472,12 +472,13 @@ pub fn run(
                     .build()
                     .unwrap()
             };
-            pool.install(|| {
-                targets
-                    .par_iter()
-                    .map(&compare_target)
-                    .collect::<Result<Vec<(PathBuf, ImageOutcome)>, CompareError>>()
-            })
+            let mut result = None;
+            pool.in_place_scope(|scope| {
+                scope.spawn(|_| {
+                    result = Some(targets.par_iter().map(&compare_target).collect());
+                });
+            });
+            result.expect("the scoped comparison finished")
         }
     }?;
 
