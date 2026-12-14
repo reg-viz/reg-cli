@@ -520,6 +520,32 @@ test('compare() does NOT fire `error` when a single image fails to decode', asyn
   );
 });
 
+test('parallel comparisons return the same results as a single worker', async () => {
+  const d = await scratch();
+  const images = join(d.abs, 'images');
+  await mkdir(images);
+  const names = Array.from({ length: 20 }, (_, i) => `image-${i}.png`).sort();
+  for (const name of names) {
+    await cp(join(REPO, SAMPLE_REL, 'actual/sample0.png'), join(images, name));
+  }
+
+  const compare = async (concurrency) => {
+    const { data } = await waitForComplete(lib.compare({
+      actualDir: `${d.rel}/images`,
+      expectedDir: `${d.rel}/images`,
+      diffDir: `${d.rel}/diff`,
+      json: `${d.rel}/reg.json`,
+      concurrency,
+    }));
+    return data;
+  };
+  const serial = await compare(1);
+  assert.deepEqual(serial.passedItems, names);
+  for (const concurrency of [2, 4]) {
+    assert.deepEqual(await compare(concurrency), serial);
+  }
+});
+
 test('compare({ from, report }) renders HTML without positional directories', async () => {
   const d = await scratch();
   const jsonRel = `${d.rel}/reg.json`;
@@ -547,31 +573,42 @@ test('compare({ from, report }) renders HTML without positional directories', as
   await stat(join(REPO, d.rel, 'detector.wasm'));
 });
 
-test('compare({ from }) writes client detection assets next to default ./report.html', async () => {
+test('compare({ from }) resolves images and client assets from default ./report.html', async () => {
   const d = await scratch();
-  const jsonRel = `${d.rel}/reg.json`;
+  await mkdir(join(d.abs, 'data'));
   await waitForComplete(lib.compare({
     actualDir: `${SAMPLE_REL}/actual`,
     expectedDir: `${SAMPLE_REL}/expected`,
-    diffDir: `${d.rel}/diff`,
-    json: jsonRel,
+    diffDir: `${d.rel}/data/diff`,
+    json: `${d.rel}/data/reg.json`,
   }));
 
-  const defaultOutputs = ['report.html', 'worker.js', 'detector.wasm'].map((f) => join(REPO, f));
+  // Keep the default report and client assets inside the scratch directory.
+  process.chdir(d.abs);
   try {
     const { data, compareEvents } = await waitForComplete(lib.compare({
-      from: jsonRel,
+      from: 'data/reg.json',
       additionalDetection: 'client',
     }));
     assert.deepEqual(compareEvents, []);
     assert.deepEqual(data.failedItems, ['sample0.png']);
-    for (const file of defaultOutputs) {
-      await stat(file);
-    }
   } finally {
-    for (const file of defaultOutputs) {
-      await rm(file, { force: true });
-    }
+    process.chdir(REPO);
+  }
+
+  await stat(join(d.abs, 'worker.js'));
+  await stat(join(d.abs, 'detector.wasm'));
+  const report = pathToFileURL(join(d.abs, 'report.html'));
+  const html = await readFile(report, 'utf8');
+  const state = JSON.parse(html.split("window['__reg__'] = ")[1].split(';</script>')[0]);
+  for (const [key, dir] of Object.entries({
+    actualDir: `${SAMPLE_REL}/actual`,
+    expectedDir: `${SAMPLE_REL}/expected`,
+    diffDir: `${d.rel}/data/diff`,
+  })) {
+    const image = new URL(`${state[key]}/sample0.png`, report);
+    assert.equal(fileURLToPath(image), join(REPO, dir, 'sample0.png'));
+    await stat(image);
   }
 });
 
