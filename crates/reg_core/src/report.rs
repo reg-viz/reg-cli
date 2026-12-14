@@ -163,7 +163,11 @@ fn html_dir(report: &Path, source_json: Option<&Path>, dir: &Path) -> PathBuf {
     if path.as_os_str().is_empty() {
         return PathBuf::from(".");
     }
-    path
+    path.components()
+        .map(|part| urlencoding::encode(&part.as_os_str().to_string_lossy()).into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+        .into()
 }
 
 pub fn create_reports(input: ReportInput) -> Reports {
