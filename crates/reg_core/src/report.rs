@@ -440,6 +440,38 @@ mod tests {
     }
 
     #[test]
+    fn moving_the_report_preserves_each_image_url() {
+        let url_for = |path: &Path| {
+            let mut url = url::Url::parse("https://example.org/").unwrap();
+            url.path_segments_mut()
+                .unwrap()
+                .extend(path.iter().map(|part| part.to_str().unwrap()));
+            url
+        };
+        let names = ["images", "build#1", "x?y", "%2F", "a b", "画像"];
+        for source_dir in names {
+            let source = Path::new(source_dir).join("reg.json");
+            for report_dir in ["", source_dir, "public", "public/nested"] {
+                let report = Path::new(report_dir).join("report.html");
+                let base = url_for(&report);
+                for name in names {
+                    let local = Path::new(source_dir).join(name);
+                    let sibling = Path::new("..").join(name);
+                    for (dir, target) in [
+                        (Path::new(name), local.as_path()),
+                        (&sibling, Path::new(name)),
+                    ] {
+                        let path = html_dir(&report, Some(&source), dir);
+                        let actual = base.join(&format!("{}/image.png", path.display())).unwrap();
+                        let expected = url_for(&target.join("image.png"));
+                        assert_eq!(actual, expected, "{source:?} {report:?} {dir:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn from_json_resolves_image_dirs_relative_to_the_html() {
         let source = Some(Path::new("artifacts/reg.json"));
         let report = Path::new("public/report.html");
